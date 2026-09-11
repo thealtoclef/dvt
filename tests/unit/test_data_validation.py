@@ -28,6 +28,7 @@ import pytest
 import tabulate  # noqa: F401
 
 from data_validation import consts
+from data_validation.exceptions import ValidationException
 from data_validation.result_handlers.bigquery import BQRH_NO_WRITE_MESSAGE
 
 SOURCE_TABLE_FILE_PATH = "source_table_data.json"
@@ -462,6 +463,48 @@ def module_under_test(ibis_pandas):
     import data_validation.data_validation
 
     return data_validation.data_validation
+
+
+def test_chunk_hash_filters_keep_source_and_target_predicates_separate(
+    module_under_test,
+):
+    filters = [
+        {
+            consts.CONFIG_TYPE: consts.FILTER_TYPE_CUSTOM,
+            consts.CONFIG_FILTER_SOURCE: "updated_at >= '2026-09-04 00:00:00'",
+            consts.CONFIG_FILTER_TARGET: (
+                "updated_at >= TIMESTAMP '2026-09-04 00:00:00+00'"
+            ),
+        },
+        {
+            consts.CONFIG_TYPE: consts.FILTER_TYPE_CUSTOM,
+            consts.CONFIG_FILTER_SOURCE: "is_deleted = 0",
+            consts.CONFIG_FILTER_TARGET: "is_deleted = FALSE",
+        },
+    ]
+
+    assert (
+        module_under_test._chunk_hash_filter_sql(filters, consts.CONFIG_FILTER_SOURCE)
+        == "(updated_at >= '2026-09-04 00:00:00') AND (is_deleted = 0)"
+    )
+    assert module_under_test._chunk_hash_filter_sql(
+        filters, consts.CONFIG_FILTER_TARGET
+    ) == (
+        "(updated_at >= TIMESTAMP '2026-09-04 00:00:00+00') " "AND (is_deleted = FALSE)"
+    )
+
+
+def test_chunk_hash_filters_reject_non_sql_filter_forms(module_under_test):
+    filters = [
+        {
+            consts.CONFIG_TYPE: consts.FILTER_TYPE_EQUALS,
+            consts.CONFIG_FILTER_SOURCE: "ignored",
+            consts.CONFIG_FILTER_TARGET: "ignored",
+        }
+    ]
+
+    with pytest.raises(ValidationException, match="ChunkHash supports only custom SQL"):
+        module_under_test._chunk_hash_filter_sql(filters, consts.CONFIG_FILTER_SOURCE)
 
 
 def _create_table_file(table_path, data):

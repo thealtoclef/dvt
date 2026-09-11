@@ -26,6 +26,7 @@ from data_validation.result_handlers.base_backend import (
     RESULTS_TABLE_SCHEMA,
     RH_WRITE_MESSAGE,
     RH_NO_WRITE_MESSAGE,
+    strip_to_results_schema,
 )
 
 if TYPE_CHECKING:
@@ -176,7 +177,11 @@ class PostgresResultHandler(BaseBackendResultHandler):
     def execute(self, result_df: "DataFrame"):
         result_df = self._filter_by_status_list(result_df)
 
-        util.timed_call("Write results to PostgreSQL", self._insert_postgres, result_df)
+        util.timed_call(
+            "Write results to PostgreSQL",
+            self._insert_postgres,
+            strip_to_results_schema(result_df),
+        )
 
         self._call_text_handler(result_df)
 

@@ -170,6 +170,103 @@ data-validation connections add
 
 * roles/spanner.databaseReader
 
+## ChunkHash validation
+
+`validate chunk-hash` is a pushdown table diff (fork feature, see
+`docs/adr/0003`): it proves two tables equal by comparing per-segment bucket
+checksums computed entirely inside the databases, and only downloads rows for
+segments that mismatch. The container holds at most a bounded number of
+segments' rows in memory at once (bounded by `--max-parallelism` concurrent
+leaf downloads, default 4), so identical tables transfer only a few integers
+per chunk.
+
+**Supported SQL dialects (Tier-1, enforced at run start):** BigQuery, Spanner,
+Postgres, and MySQL. Doris is an explicit connection type that reuses the MySQL
+connector and dialect. BigQuery and Doris share the columnar execution plan;
+Spanner, Postgres, and MySQL use the row-store plan. Plans are selected per side
+before the run, so a columnar source and row-store target can use different
+checksum expansions in the same run. Other engines (MSSQL, Oracle, …) are out
+of scope and rejected.
+
+**PostgreSQL requirement:** the `pgcrypto` extension is needed for
+`DIGEST()`/`ENCODE()`. Create it once per database:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+```
+
+### Usage
+
+```
+data-validation validate chunk-hash
+    --source-conn SOURCE_CONN         Source connection name
+    --target-conn TARGET_CONN         Target connection name
+    --tables-list 'schema.table=target_schema.target_table'
+                                      Comma separated 'source=target' table map
+    --primary-keys col_a,col_b        Primary key columns; ranges cut on the first
+    [--filters SOURCE_FILTER:TARGET_FILTER]
+                                      SQL predicates applied to each table; target
+                                      predicate defaults to the source predicate
+    [--comparison-columns -cc]        Columns hashed into the row checksum
+    [--bisection-factor 32]           Key-range segments per bisection level
+    [--num-buckets 16]                Intra-segment hash buckets
+    [--bisection-threshold 16000]     Row count at/under which a mismatching
+                                      segment is downloaded and diffed locally
+    [--max-depth 8]                   Bisection recursion cap
+    [--max-diff-rows 100000]          Total downloaded-row budget; exceeding it
+                                      stops the run with status budget_exceeded
+    [--max-parallelism 4]             Worker threads for independent top-level
+                                      queries and subranges; 1 disables
+                                      parallelism (serial execution)
+```
+
+Example (BigQuery source, Spanner target):
+
+```
+data-validation validate chunk-hash \
+  -sc bq_conn -tc sp_conn \
+  -tbls 'my_project.my_dataset.farmers=Farmers' \
+  -pk FarmerId \
+  -cc FirstName,LastName,Email
+```
+
+Notes:
+- `-cc` defaults to all source columns except the primary keys; the spike scope
+  (Phase 0, ADR-0003) proves STRING/INT64 columns. Cross-dialect hashing of
+  timestamp, boolean, and float columns is known-divergent, not merely unproven:
+  including them can produce false mismatches (whole chunks reporting as
+  different when the data is equal). Pass `-cc` explicitly, excluding those
+  column types, until Phase 4 defines and verifies their canonical
+  serialization.
+- **`budget_exceeded` semantics**: when the `--max-diff-rows` download budget is
+  exhausted, a chunk that could not be classified is emitted with status
+  `budget_exceeded` and `difference_count = -1`; such chunks are excluded from
+  the summary difference total, and the summary row's status becomes
+  `budget_exceeded` (terminal — no row-validation fallback; re-run row
+  validation explicitly if you need those rows classified).
+- BigQuery must be the SOURCE when the target is schema-less Spanner (DVT's
+  table parser requires a source schema).
+- A fully qualified `project.dataset.table` source reference works: the query
+  runs in the connection's project while reading the table in `project`.
+- `-cc` columns are cast to STRING and `|`-joined before hashing; Spanner's
+  keyset ranges compare STRING keys lexicographically, so Postgres targets need
+  `COLLATE "C"` on key columns to match byte-wise ordering.
+- Results use DVT's standard result schema plus `chunk_start`, `chunk_end`, and
+  `differing_keys` (the sampled differing primary keys per chunk).
+- Top-level queries and subranges run in parallel (default 4 threads) when
+  `--max-parallelism > 1`; recursion within a subrange stays serial, and result
+  rows are always emitted in chunk order regardless of parallelism. The
+  `max_diff_rows` budget is enforced atomically across concurrent downloads.
+- ChunkHash applies `--filters` to every min/max, count, boundary, checksum,
+  and leaf-download query. Filters must be custom SQL predicates; structured
+  YAML filter types are rejected. Use source and target predicates when their
+  dialects differ, and calculate a fixed UTC cutoff once before the command so
+  both sides validate the same interval:
+  ```shell
+  data-validation validate chunk-hash ... \
+    --filters "updated_at >= '2026-09-04 00:00:00':updated_at >= TIMESTAMP '2026-09-04 00:00:00+00'"
+  ```
+
 ## Teradata
 
 Please note that Teradata is not-native to this package and must be installed
@@ -343,11 +440,21 @@ data-validation connections add
     [--secret-manager-project-id SECRET_PROJECT_ID]     Secret Manager project ID
     --connection-name CONN_NAME Doris                   Connection name
     --host HOST                                         Doris host
-    --port PORT                                         Doris MySQL protocol port, defaults to 9030
+    --port PORT                                         Doris MySQL protocol port (typically 9030)
     --user USER                                         Doris user
     --password PASSWORD                                 Doris password
     --database DATABASE                                 Doris database
 ```
+
+Doris connects through its MySQL-compatible protocol. ChunkHash retains the
+MySQL SQL dialect for quoting and hash expressions, while Doris and BigQuery
+share the columnar grouped-checksum plan. Both derive boundaries by
+deterministically hash-sampling primary keys, then applying `NTILE` only to the
+selected sample. This supports string and numeric primary keys without repeated
+full-table offset probes or a full-table window sort under normal hash
+distributions. Cross-database hash checks currently require explicit STRING and
+integer comparison columns; JSON, timestamp, boolean, decimal, and
+floating-point values need canonicalization before comparison.
 
 ## Redshift
 

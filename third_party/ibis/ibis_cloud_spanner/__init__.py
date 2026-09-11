@@ -219,11 +219,17 @@ class Backend(BaseSQLBackend):
         return data_qry
 
     def raw_sql(self, query: str, results=False, params=None):
+        # Resolve from the CURRENT dataset (set_database may have changed it);
+        # the cached handle would keep querying the originally connected db.
         db = self.instance.database(self.dataset_id)
         with db.snapshot() as snapshot:
+            # StreamedResultSet is valid only for this snapshot. Materialize
+            # before releasing it so repeated ChunkHash queries do not retain
+            # Spanner sessions and sockets.
             result = snapshot.execute_sql(query)
-
-        return SpannerCursor(result)
+            rows = list(result)
+            description = [(field.name,) for field in result.fields]
+        return SpannerCursor(rows, description)
 
     def database(self, name=None):
         if name is None and self.dataset is None:

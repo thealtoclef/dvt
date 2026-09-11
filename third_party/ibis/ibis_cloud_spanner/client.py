@@ -20,9 +20,10 @@ class SpannerCursor:
     :file:`ibis/client.py`.
     """
 
-    def __init__(self, result):
-        """Construct a SpannerCursor with result `result`."""
+    def __init__(self, result, description=None):
+        """Construct a SpannerCursor with materialized result rows."""
         self.result = result
+        self.description = description
 
     def fetchall(self):
         """Fetch all rows."""

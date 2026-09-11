@@ -21,7 +21,10 @@ import google.oauth2.service_account
 
 
 from data_validation import clients, consts, exceptions, util
-from data_validation.result_handlers.base_backend import BaseBackendResultHandler
+from data_validation.result_handlers.base_backend import (
+    BaseBackendResultHandler,
+    strip_to_results_schema,
+)
 
 BQRH_WRITE_MESSAGE = "Results written to BigQuery"
 BQRH_NO_WRITE_MESSAGE = "No results to write to BigQuery"
@@ -160,7 +163,11 @@ class BigQueryResultHandler(BaseBackendResultHandler):
     def execute(self, result_df):
         result_df = self._filter_by_status_list(result_df)
 
-        util.timed_call("Write results to BigQuery", self._insert_bigquery, result_df)
+        util.timed_call(
+            "Write results to BigQuery",
+            self._insert_bigquery,
+            strip_to_results_schema(result_df),
+        )
 
         self._call_text_handler(result_df)
 

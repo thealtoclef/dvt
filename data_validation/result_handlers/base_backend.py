@@ -53,6 +53,17 @@ RESULTS_TABLE_SCHEMA = ibis.schema(
 )
 
 
+def strip_to_results_schema(result_df):
+    """Drop columns not in RESULTS_TABLE_SCHEMA.
+
+    Validation types may carry extra detail columns (ChunkHash emits
+    chunk_start/chunk_end/differing_keys for the text output); backend
+    tables have a fixed schema and reject unknown columns.
+    """
+    keep = [c for c in result_df.columns if c in RESULTS_TABLE_SCHEMA.names]
+    return result_df[keep]
+
+
 class BaseBackendResultHandler:
     """Write results of data validation to a backend."""
 

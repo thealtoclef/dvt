@@ -507,9 +507,9 @@ CLIENT_LOOKUP = {
     consts.SOURCE_TYPE_MSSQL: mssql_connect,
     consts.SOURCE_TYPE_SNOWFLAKE: snowflake_connect,
     consts.SOURCE_TYPE_SPANNER: spanner_connect,
-    consts.SOURCE_TYPE_CLOUDSQL_POSTGRES: cloudsql_postgres_connect,
-    consts.SOURCE_TYPE_CLOUDSQL_MYSQL: cloudsql_mysql_connect,
     consts.SOURCE_TYPE_SYBASE: sybase_connect,
     consts.SOURCE_TYPE_DB2: db2_connect,
     consts.SOURCE_TYPE_DB2_ZOS: db2_zos_connect,
+    consts.SOURCE_TYPE_CLOUDSQL_POSTGRES: cloudsql_postgres_connect,
+    consts.SOURCE_TYPE_CLOUDSQL_MYSQL: cloudsql_mysql_connect,
 }

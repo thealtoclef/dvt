@@ -110,6 +110,7 @@ GROUPED_COLUMN_VALIDATION = "GroupedColumn"
 ROW_VALIDATION = "Row"
 SCHEMA_VALIDATION = "Schema"
 CUSTOM_QUERY = "Custom-query"
+CHUNK_HASH_VALIDATION = "ChunkHash"
 
 CONFIG_TYPES = [
     COLUMN_VALIDATION,
@@ -117,7 +118,14 @@ CONFIG_TYPES = [
     ROW_VALIDATION,
     SCHEMA_VALIDATION,
     CUSTOM_QUERY,
+    CHUNK_HASH_VALIDATION,
 ]
+
+# ChunkHash (pushdown diff) settings block within a validation config
+CHUNK_HASH_SETTINGS = "chunk_hash_settings"
+# Columnar ChunkHash boundary sampling partitions the key hash deterministically.
+# The fixed sampling rate avoids full-table window sorts in normal distributions.
+CHUNK_HASH_COLUMNAR_SAMPLE_MODULUS = 4096
 
 # State Manager Fields
 DEFAULT_ENV_DIRECTORY = "~/.config/google-pso-data-validator/"
@@ -137,6 +145,7 @@ SOURCE_TYPE_FILESYSTEM = "FileSystem"
 SOURCE_TYPE_IMPALA = "Impala"
 SOURCE_TYPE_MSSQL = "MSSQL"
 SOURCE_TYPE_MYSQL = "MySQL"
+SOURCE_TYPE_DORIS = "Doris"
 SOURCE_TYPE_ORACLE = "Oracle"
 SOURCE_TYPE_POSTGRES = "Postgres"
 SOURCE_TYPE_REDSHIFT = "Redshift"
@@ -146,7 +155,6 @@ SOURCE_TYPE_SYBASE = "Sybase"
 SOURCE_TYPE_TERADATA = "Teradata"
 SOURCE_TYPE_CLOUDSQL_POSTGRES = "CloudSQLPostgres"
 SOURCE_TYPE_CLOUDSQL_MYSQL = "CloudSQLMySQL"
-SOURCE_TYPE_DORIS = "Doris"
 
 # BigQuery Result Handler Configs
 RH_TYPE = "type"
@@ -158,9 +166,11 @@ GOOGLE_SERVICE_ACCOUNT_KEY_PATH = "google_service_account_key_path"
 PROJECT_ID = "project_id"
 API_ENDPOINT = "api_endpoint"
 STORAGE_API_ENDPOINT = "storage_api_endpoint"
-
 CLIENT_PROJECT_ID = "client_project_id"
 BILLING_PROJECT_ID = "billing_project_id"
+
+# Spanner connection attributes
+USE_DATABOOST = "use_databoost"
 
 # Result Handler Output Table Fields
 VALIDATION_TYPE = "validation_type"
